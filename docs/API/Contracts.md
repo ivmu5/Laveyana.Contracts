@@ -57,3 +57,7 @@ OperationCatalog.Known is the built-in catalog; WithCustom creates a new catalog
 ## Deferred
 
 PlannedOperations.All lists non-callable names and open semantic questions, with no wire keys assigned. No audio PCM stream. IPC defines envelope, safe status/error mapping, framing, subscriptions and authenticated negotiation.
+
+### Request/response lookup
+
+OperationCatalog.TryResolveRequest(key, target, out descriptor) resolves only Command or Query definitions, with exact key and matching explicit target; event/stream keys are rejected. The result is static metadata. The receiver must independently require an actual registered handler and negotiated version, validate request data and authorize before dispatch. The nullable output is annotated NotNullWhen(true). See [boundary review](../integration/Boundary-Review.md) for current IPC mismatches.

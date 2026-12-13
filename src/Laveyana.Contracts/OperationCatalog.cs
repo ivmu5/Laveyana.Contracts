@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 
 namespace Laveyana.Contracts;
@@ -26,10 +27,29 @@ public sealed class OperationCatalog
         KnownQueries.Common.GetInformation, KnownQueries.Common.GetHealth,
         KnownQueries.LavOSC.GetModules, KnownQueries.LavHub.GetApplications]);
 
-    public bool TryGet(OperationKey key, OperationKind kind, out OperationDescriptor? descriptor)
+    public bool TryGet(OperationKey key, OperationKind kind, [NotNullWhen(true)] out OperationDescriptor? descriptor)
     {
         if (_byKey.TryGetValue(key, out var found) && found.Kind == kind)
         { descriptor = found; return true; }
+        descriptor = null;
+        return false;
+    }
+
+    /// <summary>
+    /// Resolve a request/response definition by exact key and target. Kind is derived from the
+    /// trusted local catalog, not from peer claims. This is not a handler registration or permission check.
+    /// </summary>
+    public bool TryResolveRequest(OperationKey key, string target,
+        [NotNullWhen(true)] out OperationDescriptor? descriptor)
+    {
+        if (_byKey.TryGetValue(key, out var found) &&
+            found.Kind is (OperationKind.Command or OperationKind.Query) &&
+            found.AcceptsTarget(target))
+        {
+            descriptor = found;
+            return true;
+        }
+
         descriptor = null;
         return false;
     }

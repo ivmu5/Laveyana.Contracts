@@ -51,3 +51,15 @@ Seven typed definitions; 24 planned names. Common information and coarse health 
 Console checks exercise exact IDs/versions/kinds, invalid/default key JSON, golden Ping/Volume/capabilities payloads, typed validation, limits, optional additions, custom collisions, immutable metadata/catalog, exact negotiation, wrong target, unknown enum, malformed JSON, concurrent read-only lookup/codec, query DTO round trips and invalid result states. No tests are intentionally skipped. CI is the build/pack environment; record results against the final PR head. No production transport, revocation, IPC performance, platform isolation or actual application handler behavior has been proven by these checks.
 
 After coordinating Registry, Security, Authorization and IPC: pin exact SHAs, pack to a local feed, validate adapters and real multi-process behavior, then decide coordinated release. This candidate alone is not a production-ready IPC system.
+
+## R07 — cross-library boundary review (2026-12-13)
+
+Previous head 119acc3e4a1e5877c7e4a73216724556be19fcdd: push 49102010358 and PR 49102023092 completed successfully on Windows/Linux. R07 has new tests and requires its own CI.
+
+Read-only comparison at exact snapshots (not a cross-library executable test):
+- Registry PR 1 b40b7854a506dc79c7db1b8302c053a1b65e2337: ComponentId.TryParse / Value, string JSON, hyphens accepted.
+- Authorization PR 1 08cacde98cfe58c723f57c5b6bd4a6939ef8611a: PermissionRequest separates operation ID/version/kind, immutable normalized JsonElement parameters, no production identity adapter. Map kind by name.
+- IPC PR 1 7ad7a0908deb200c88fd60fd6148daad59d5dcd8: frame proposal and raw transport only.
+- Security PR 35 671c69f1c7bda227c658053447577f221d097e31: explicit production NO-GO, no compatible TLS credential provider or durable authoritative trust.
+
+See [integration boundary review](Boundary-Review.md) for INT-001–005. No production trust bypass or changes in those repositories. R07 adds request-only exact definition resolution and isolated package consumer CI using the existing checks. Package version unchanged; distinguish builds by commit and artifact SHA-256. No publication.

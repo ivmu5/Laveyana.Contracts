@@ -115,6 +115,20 @@ Parallel.For(0, 256, _ =>
     Check(catalog.TryGet(key, OperationKind.Command, out var item) && item == volume, "Concurrent lookup");
     Check(ContractJson.ReadRequest(volume, ContractJson.WriteRequest(volume, new SetVolumeRequest(0.5))).Volume == 0.5, "Concurrent codec");
 });
+Check(catalog.TryResolveRequest(key, "com.laveyana.lavpulse", out var resolved) &&
+    resolved.Kind == OperationKind.Command && ReferenceEquals(resolved, volume), "Request kind derived from local descriptor");
+Check(catalog.TryResolveRequest(capabilities.Key, "com.laveyana.lavhub", out resolved) &&
+    resolved.Kind == OperationKind.Query, "Query request resolution");
+Check(!catalog.TryResolveRequest(key, "com.laveyana.lavhub", out _), "Request target mismatch");
+Check(!catalog.TryResolveRequest(key, "", out _), "Missing request target");
+Check(!catalog.TryResolveRequest(new(key.Id, 2), "com.laveyana.lavpulse", out _), "Request version mismatch");
+Check(!catalog.TryResolveRequest(default, "com.laveyana.lavpulse", out _), "Invalid request key");
+Check(!extended.TryResolveRequest(evt.Key, "com.laveyana.lavpulse", out _), "Event cannot enter request dispatcher");
+Check(!extended.TryResolveRequest(stream.Key, "com.laveyana.lavpulse", out _), "Stream cannot enter request dispatcher");
+Throws<JsonException>(() => ContractJson.ReadRequest(ping, "null"u8), "Null is not an empty Ping DTO");
+Throws<JsonException>(() => ContractJson.ReadResult(ping, "null"u8), "Null is not an empty Ping result");
+Throws<JsonException>(() => ContractJson.ReadRequest(ping, []), "Empty bytes are not an empty Ping DTO");
+Check(new OperationKey("custom.test-with-hyphen", 1).IsValid, "Preserve existing hyphen grammar");
 Console.WriteLine("Contracts checks passed.");
 
 static byte[] Fixture(string name) => Encoding.UTF8.GetBytes(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name)).Trim());
