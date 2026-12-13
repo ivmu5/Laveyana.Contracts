@@ -129,7 +129,45 @@ Throws<JsonException>(() => ContractJson.ReadRequest(ping, "null"u8), "Null is n
 Throws<JsonException>(() => ContractJson.ReadResult(ping, "null"u8), "Null is not an empty Ping result");
 Throws<JsonException>(() => ContractJson.ReadRequest(ping, []), "Empty bytes are not an empty Ping DTO");
 Check(new OperationKey("custom.test-with-hyphen", 1).IsValid, "Preserve existing hyphen grammar");
+// Ignored fields must still obey wire syntax and Unicode rules.
+byte[] invalidUtf8 = [.. "{\"volume\":0.5,\"future\":\""u8, 0xC0, 0xAF, .. "\"}"u8];
+Throws<JsonException>(() => ContractJson.ReadRequest(volume, invalidUtf8), "Invalid UTF-8 in ignored field");
+Throws<JsonException>(() => ContractJson.ReadRequest(volume, """{"volume":0.5,"future":"\uD800"}"""u8), "Unpaired surrogate in ignored field");
+Throws<JsonException>(() => ContractJson.ReadRequest(volume, """{"volume":0.5,"future":{"x":1,"\u0078":2}}"""u8), "Escaped duplicate nested field");
+Throws<JsonException>(() => ContractJson.ReadRequest(volume, """{"volume":0.5,"future":{"$type":"ignored"}}"""u8), "Nested reserved metadata");
+Check(ContractJson.ReadRequest(volume, """{"volume":0.5,"future":"\uD83D\uDE00"}"""u8).Volume == 0.5, "Valid surrogate pair");
+Check(ContractJson.ReadRequest(volume, """{"volume":0.5,"future":"тест"}"""u8).Volume == 0.5, "Valid UTF-8");
+var deep = "{\"volume\":0.5,\"future\":" + new string('[', 33) + "0" + new string(']', 33) + "}";
+Throws<JsonException>(() => ContractJson.ReadRequest(volume, Encoding.UTF8.GetBytes(deep)), "Nested depth limit");
+Throws<JsonException>(() => ContractJson.ReadRequest(volume, """{"volume":0.5} {}"""u8), "Multiple JSON roots");
+Throws<ArgumentNullException>(() => _ = new OperationKey(null!, 1), "Preserve null argument behavior");
+var maximum = Enumerable.Range(0, CapabilityNegotiation.MaxOperations)
+    .Select(i => new OperationCapability(new("test." + i, 1), OperationKind.Query)).ToArray();
+CapabilityNegotiation.ValidateAdvertisement(maximum);
+Check(CapabilityNegotiation.Intersect(catalog, "com.laveyana.lavpulse", maximum, maximum).Count == 0, "Unknown capabilities excluded");
+Check(CapabilityNegotiation.Intersect(catalog, "com.laveyana.lavpulse", [cap], [new(key, OperationKind.Query)]).Count == 0, "Peer kind mismatch");
+var versions = new OperationCatalog([volume, new CommandDescriptor<SetVolumeRequest, SetVolumeResult>(new(key.Id, 2), "Volume v2")]);
+var v2 = new OperationCapability(new(key.Id, 2), OperationKind.Command);
+Check(CapabilityNegotiation.Intersect(versions, "com.laveyana.lavpulse", [v2, cap], [cap, v2]).Select(d => d.Key.Version).SequenceEqual([1, 2]), "Exact sorted multiple versions");
+
+// Diagnostic micro-measurements, not a timing-dependent pass/fail gate.
+for (int i = 0; i < 256; i++)
+    _ = ContractJson.ReadRequest(volume, """{"volume":0.5}"""u8);
+Measure("Volume decode", 10000, () => _ = ContractJson.ReadRequest(volume, """{"volume":0.5}"""u8));
+Measure("Volume encode", 10000, () => _ = ContractJson.WriteRequest(volume, new SetVolumeRequest(0.5)));
+Measure("Maximum capability validation", 100, () => CapabilityNegotiation.ValidateAdvertisement(maximum));
 Console.WriteLine("Contracts checks passed.");
+
+static void Measure(string name, int count, Action action)
+{
+    action();
+    var before = GC.GetAllocatedBytesForCurrentThread();
+    var timer = System.Diagnostics.Stopwatch.StartNew();
+    for (int i = 0; i < count; i++) action();
+    timer.Stop();
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+    Console.WriteLine(FormattableString.Invariant($"{name}: {count} iterations; {timer.Elapsed.TotalMilliseconds:F3} ms; {allocated / (double)count:F1} B/op"));
+}
 
 static byte[] Fixture(string name) => Encoding.UTF8.GetBytes(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name)).Trim());
 static void Golden(string name, byte[] actual) => Check(actual.AsSpan().SequenceEqual(Fixture(name)), name);

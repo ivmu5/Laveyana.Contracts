@@ -63,3 +63,14 @@ Read-only comparison at exact snapshots (not a cross-library executable test):
 - Security PR 35 671c69f1c7bda227c658053447577f221d097e31: explicit production NO-GO, no compatible TLS credential provider or durable authoritative trust.
 
 See [integration boundary review](Boundary-Review.md) for INT-001–005. No production trust bypass or changes in those repositories. R07 adds request-only exact definition resolution and isolated package consumer CI using the existing checks. Package version unchanged; distinguish builds by commit and artifact SHA-256. No publication.
+
+## R08 — reliability and allocation review
+
+R07 head c2fe04f722033fd255979b8f2ec698872a27f2d1: push 49102254299 and PR 49102258012 passed Windows/Linux, including isolated package consumer. R08 requires its own CI.
+
+- Strict UTF-8 validation now also covers ignored additive fields. Escaped string values and property names are decoded for Unicode validity; malformed strings become JsonException. Existing golden wire bytes unchanged.
+- Capability snapshots use one dictionary keyed by OperationKey instead of a key set plus capability set; exact kind, duplicate rejection and ordering retained. This removes one collection per snapshot; measured speedup is not claimed without a controlled baseline.
+- OperationKey null argument exception restored and ToString made invariant.
+- Negative cases include malformed UTF-8, surrogate sequences, escaped duplicate nested names, reserved nested metadata, excess depth, multiple roots and maximum capability counts. Diagnostic timing/allocation measurements for volume encode/decode and maximum capability validation are emitted by checks; not timing-sensitive CI gates or production latency guarantees.
+- Additional UTF-8 scanning has a CPU cost. Custom DTOs still need trusted validators. No cross-process, TLS or authorization adapter is provided.
+- Version remains 0.26.12.2, no publish/merge.

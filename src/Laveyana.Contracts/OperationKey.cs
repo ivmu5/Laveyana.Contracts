@@ -16,6 +16,7 @@ public readonly record struct OperationKey
 
     public OperationKey(string id, int version)
     {
+        ArgumentNullException.ThrowIfNull(id);
         if (!WireIdentifier.IsValid(id, 160))
             throw new ArgumentException("Invalid operation identifier.", nameof(id));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(version);
@@ -25,7 +26,7 @@ public readonly record struct OperationKey
 
     [JsonIgnore]
     public bool IsValid => WireIdentifier.IsValid(Id, 160) && Version > 0;
-    public override string ToString() => $"{Id}@{Version}";
+    public override string ToString() => FormattableString.Invariant($"{Id}@{Version}");
 }
 
 internal static class WireIdentifier

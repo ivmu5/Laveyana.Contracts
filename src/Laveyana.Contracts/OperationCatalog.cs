@@ -82,23 +82,22 @@ public static class CapabilityNegotiation
         var local = Snapshot(registeredOrSupportedLocally);
         var peer = Snapshot(advertisedByPeer);
         var result = new List<OperationDescriptor>();
-        foreach (var capability in local)
-            if (peer.Contains(capability) && catalog.TryGet(capability.Key, capability.Kind, out var descriptor) &&
+        foreach (var capability in local.Values)
+            if (peer.TryGetValue(capability.Key, out var remote) && remote.Kind == capability.Kind && catalog.TryGet(capability.Key, capability.Kind, out var descriptor) &&
                 descriptor!.AcceptsTarget(target)) result.Add(descriptor);
         return Array.AsReadOnly(result.OrderBy(d => d.Key.Id, StringComparer.Ordinal).ThenBy(d => d.Key.Version).ToArray());
     }
 
     public static void ValidateAdvertisement(IEnumerable<OperationCapability> source) => _ = Snapshot(source);
 
-    private static HashSet<OperationCapability> Snapshot(IEnumerable<OperationCapability> source)
+    private static Dictionary<OperationKey, OperationCapability> Snapshot(IEnumerable<OperationCapability> source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var set = new HashSet<OperationCapability>();
-        var keys = new HashSet<OperationKey>();
+        var set = new Dictionary<OperationKey, OperationCapability>();
         int count = 0;
         foreach (var entry in source)
         {
-            if (++count > MaxOperations || entry is null || !entry.IsValid || !keys.Add(entry.Key) || !set.Add(entry))
+            if (++count > MaxOperations || entry is null || !entry.IsValid || !set.TryAdd(entry.Key, entry))
                 throw new ArgumentException("Invalid, duplicate or excessive capabilities.");
         }
         return set;

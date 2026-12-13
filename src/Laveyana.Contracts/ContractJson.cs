@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -7,6 +8,7 @@ namespace Laveyana.Contracts;
 public static class ContractJson
 {
     public const int AbsoluteMaxBytes = 1024 * 1024;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -26,6 +28,10 @@ public static class ContractJson
 
     private static void CheckJson(ReadOnlySpan<byte> utf8)
     {
+        // Unknown fields are still part of the wire payload; reject malformed UTF-8 even
+        // when the serializer would skip the corresponding field.
+        try { _ = StrictUtf8.GetCharCount(utf8); }
+        catch (DecoderFallbackException ex) { throw new JsonException("Invalid UTF-8 payload.", ex); }
         var reader = new Utf8JsonReader(utf8, new JsonReaderOptions { MaxDepth = 32 });
         var objects = new Stack<HashSet<string>>();
         while (reader.Read())
@@ -34,11 +40,19 @@ public static class ContractJson
             else if (reader.TokenType == JsonTokenType.EndObject) objects.Pop();
             else if (reader.TokenType == JsonTokenType.PropertyName)
             {
-                var name = reader.GetString()!;
+                var name = ReadString(ref reader)!;
                 if (name is "$type" or "$id" or "$ref" or "$values" || !objects.Peek().Add(name))
                     throw new JsonException("Reserved or duplicate property.");
             }
+            else if (reader.TokenType == JsonTokenType.String && reader.ValueIsEscaped)
+                _ = ReadString(ref reader); // Validate escaped Unicode even in skipped fields.
         }
+    }
+
+    private static string? ReadString(ref Utf8JsonReader reader)
+    {
+        try { return reader.GetString(); }
+        catch (InvalidOperationException ex) { throw new JsonException("Invalid JSON string.", ex); }
     }
 
     public static byte[] Serialize<T>(T value, int maxBytes)

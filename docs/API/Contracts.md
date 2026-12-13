@@ -61,3 +61,5 @@ PlannedOperations.All lists non-callable names and open semantic questions, with
 ### Request/response lookup
 
 OperationCatalog.TryResolveRequest(key, target, out descriptor) resolves only Command or Query definitions, with exact key and matching explicit target; event/stream keys are rejected. The result is static metadata. The receiver must independently require an actual registered handler and negotiated version, validate request data and authorize before dispatch. The nullable output is annotated NotNullWhen(true). See [boundary review](../integration/Boundary-Review.md) for current IPC mismatches.
+
+R08: ContractJson rejects invalid UTF-8 and invalid escaped Unicode in ignored ordinary fields as well as known fields. The validation applies to the bounded codec, not arbitrary direct JsonSerializer use. Diagnostic micro-measurements in checks report allocations and timing without a timing-based pass/fail threshold.
