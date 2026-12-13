@@ -1,0 +1,53 @@
+# Laveyana.Contracts — Wave 1 handoff
+
+## Provenance and status
+
+- Base master: e6cf1e5bdfa9f58015d06160b65098c197e38523.
+- Candidate: 0.26.12.2 (unchanged for this continuation).
+- Implementation commits: 1eb1524d5bb06f4b34ebbf1d5f8593eccf925454; 9f58a2c04be15b7d3be8723f42052b99142793a5; 4585857bf66e7ccd2c2cd769c2a8f90ed15897aa. Pin the final PR head, not a floating branch, for integration.
+- .NET 10, nullable enabled, no package or MAUI dependencies. Existing MIT license.
+- Earlier CI runs 49101430394 and 49101710960 succeeded on Windows/Linux including pack. Subsequent commits require their own CI. Do not infer final HEAD status from earlier runs.
+- No merge, release or NuGet publication authorized. Local/CI artifacts only.
+
+## Exact integration surface
+
+See [Contracts.md](../API/Contracts.md) for all IDs, DTOs, kinds, JSON, limits and compatibility decisions. All official descriptors live in KnownCommands and KnownQueries. The catalog is static metadata, never runtime capability evidence.
+
+Registry: convert a valid canonical ComponentId into its exact wire string; use canonical Registry validation in the adapter. Contracts intentionally has no duplicated ComponentId public type.
+
+Authorization: use OperationKey.Id, Version, OperationDescriptor.Kind, authenticated sender/recipient and validated request scope. RequestFields.Id matches the official JSON names (e.g. volume), but policy must evaluate actual validated DTO values. Default/unknown keys and mismatches fail closed. No rights inherited across versions. Metadata risk/confirmation is advice only. Do not trust a sender ID from DTO or UI.
+
+IPC: exact catalog lookup plus recipient target validation; validate typed input before policy evaluation and dispatch. Only handler-registered versions actually supported by the recipient may be advertised. Filter disclosure according to policy. Use CapabilityNegotiation.Intersect after authentication. Incompatible operations return Unsupported through IPC's status mapping. Invalid payloads (JsonException or ArgumentException) are rejected with bounded safe errors; don't relay exception messages. Do not dispatch on parse failure. No retry of non-idempotent operations, no implicit fallback.
+
+Illustrative registration/call shape (application-defined transport ports, not a library transport API):
+
+```csharp
+var descriptor = KnownCommands.LavPulse.SetVolume;
+var payload = ContractJson.WriteRequest(descriptor, new SetVolumeRequest(0.75));
+// IPC must bind descriptor and payload to an authenticated target and enforce policy.
+// The application adapter invokes its actual handler only after all checks.
+```
+
+For custom definitions, use OperationCatalog.Known.WithCustom([...]) with distinct operation keys. Maintain a separate runtime handler registry. Do not allow arbitrary peer-supplied schemas/types to create trusted custom descriptors.
+
+LavHub console: render trusted local descriptor metadata; field hints are not a full recursive schema. Unknown complex values require explicit typed editors/viewers. Confirmations must bind the exact validated request and be checked by Authorization. Escape all labels and text in UI. Do not render arbitrary peer-supplied metadata as executable controls.
+
+Events/streams: descriptor supports typed subscription and sequenced result items only. IPC owns subscribe/unsubscribe, sequence continuity, stream IDs, backpressure, permission revocation and cleanup. No default PCM streaming.
+
+## Application source review and blockers
+
+Read-only review of the following source snapshots; no other repository was modified.
+
+| App | Snapshot | Evidence and mapping |
+|---|---|---|
+| LavPulse | efb62c1cd3083dff96f961befb9a00d9d5d7bdf9 | samples/LavPulse/Tracks/Queue/PlaybackQueue.cs: ordered TrackFile references, detached current track, next/previous, AddRange. Stable external track IDs, deck context and queue revision not established. SetVolume remains proposed, not advertised until master/deck mapping agreed. |
+| LavOSC | 3c34ff7f6d73fa2232622a9b8f5a2107406e08da | src/LavOSC/ModuleEntry.cs and OscReceiverPage.Modules.cs: Name, Title, IsEnabled, HasError; built-ins wheel/pedals, ordinal extension names, invalid entries, toggle lifecycle dependent on listener. Read-only GetModules maps valid entries. Explicit enable/disable remains planned until lifecycle and failure semantics agreed. |
+| LavHub | 58f3de1022eec4709552a274d851e17df788477b | src/LavHub/Installer.cs: AppSpec catalog, ReadInstallation, release lookup, install with digest and confirmation. GetApplications maps local state using explicit Registry IDs, not paths. CheckUpdates, Launch, Install, Update remain planned. Network operations not implied by read-only query. |
+
+Seven typed definitions; 24 planned names. Common information and coarse health semantics are proposed in this PR. No application handlers or cross-library integration tests have been implemented in this repository. Remaining roadmap questions appear in PlannedOperations.All. Resolve them with the responsible agents instead of silently assigning wire IDs.
+
+## Verification and release gate
+
+Console checks exercise exact IDs/versions/kinds, invalid/default key JSON, golden Ping/Volume/capabilities payloads, typed validation, limits, optional additions, custom collisions, immutable metadata/catalog, exact negotiation, wrong target, unknown enum, malformed JSON, concurrent read-only lookup/codec, query DTO round trips and invalid result states. No tests are intentionally skipped. CI is the build/pack environment; record results against the final PR head. No production transport, revocation, IPC performance, platform isolation or actual application handler behavior has been proven by these checks.
+
+After coordinating Registry, Security, Authorization and IPC: pin exact SHAs, pack to a local feed, validate adapters and real multi-process behavior, then decide coordinated release. This candidate alone is not a production-ready IPC system.
