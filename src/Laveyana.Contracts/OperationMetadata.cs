@@ -19,13 +19,16 @@ public sealed class FieldSchema
         double? maximum = null, string? unit = null, int? maxLength = null, IEnumerable<string>? enumValues = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        if (id.Length > 128 || !Enum.IsDefined(kind)) throw new ArgumentException("Invalid field schema.");
+        if (id.Length > 128 || id[0] is not (>= 'a' and <= 'z') ||
+            !id.All(c => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_') || !Enum.IsDefined(kind)) throw new ArgumentException("Invalid field schema.");
         if ((minimum is double min && !double.IsFinite(min)) ||
             (maximum is double max && !double.IsFinite(max)) ||
             (minimum.HasValue && maximum.HasValue && minimum.Value > maximum.Value) || maxLength is <= 0)
             throw new ArgumentException("Invalid field limits.");
         if ((minimum.HasValue || maximum.HasValue) && kind is not (FieldKind.Integer or FieldKind.Number))
             throw new ArgumentException("Numeric limits require numeric fields.");
+        if (maxLength.HasValue && kind is not (FieldKind.String or FieldKind.Array))
+            throw new ArgumentException("Length limits require a string or array.");
         var values = (enumValues ?? []).ToArray();
         if (values.Any(string.IsNullOrWhiteSpace) || values.Distinct(StringComparer.Ordinal).Count() != values.Length ||
             (kind == FieldKind.Enum) != (values.Length > 0)) throw new ArgumentException("Invalid enum values.");

@@ -83,7 +83,38 @@ Throws<ArgumentException>(() => CapabilityNegotiation.ValidateAdvertisement([cap
 Throws<ArgumentException>(() => CapabilityNegotiation.ValidateAdvertisement([cap, new(key, OperationKind.Query)]), "Conflicting kind");
 Throws<ArgumentException>(() => CapabilityNegotiation.ValidateAdvertisement([new(key, (OperationKind)99)]), "Undefined kind");
 Throws<ArgumentException>(() => capabilities.ValidateResult(new(null!)), "Null advertisement");
-Check(PlannedOperations.All.Count == 28 && catalog.Official.Count == 3, "Roadmap separate");
+Check(PlannedOperations.All.Count == 24 && catalog.Official.Count == 7, "Roadmap separate");
+var info = KnownQueries.Common.GetInformation;
+var health = KnownQueries.Common.GetHealth;
+var modules = KnownQueries.LavOSC.GetModules;
+var applications = KnownQueries.LavHub.GetApplications;
+var infoResult = new GetInformationResult("com.laveyana.lavosc", "LavOSC", "1.26.12.1");
+Check(ContractJson.ReadResult(info, ContractJson.WriteResult(info, infoResult)) == infoResult, "Information round-trip");
+Throws<ArgumentException>(() => info.ValidateResult(new("INVALID", "x", "1")), "Invalid reported component");
+Throws<ArgumentException>(() => info.ValidateResult(new("a", new string('x', 129), "1")), "Display name length");
+Check(ContractJson.ReadResult(health, """{"state":1}"""u8).State == HealthState.Healthy, "Health wire value");
+Throws<ArgumentException>(() => ContractJson.ReadResult(health, """{"state":99}"""u8), "Undefined health");
+Throws<JsonException>(() => ContractJson.ReadResult(health, "{}"u8), "Missing health");
+var module = new ModuleSummary("wheel", "Wheel", true, false);
+Check(ContractJson.ReadResult(modules, ContractJson.WriteResult(modules, new([module]))).Modules.Single() == module, "Module round-trip");
+Throws<ArgumentException>(() => modules.ValidateResult(new([module, module])), "Duplicate module ID");
+Throws<ArgumentException>(() => modules.ValidateResult(new([module with { ModuleId = "\n" }])), "Invalid module ID");
+Throws<ArgumentException>(() => modules.ValidateResult(new(new ModuleSummary[257])), "Module count bound");
+Check(!modules.AcceptsTarget("com.laveyana.lavhub"), "Module target");
+var app = new ApplicationSummary("com.laveyana.lavpulse", "LavPulse", InstallationState.Installed, "1.26.12.1");
+Check(ContractJson.ReadResult(applications, ContractJson.WriteResult(applications, new([app]))).Applications.Single() == app, "Application round-trip");
+Throws<ArgumentException>(() => applications.ValidateResult(new([app with { InstalledVersion = null }])), "Missing installed version");
+Throws<ArgumentException>(() => applications.ValidateResult(new([app with { State = InstallationState.NotInstalled }])), "Unexpected installed version");
+Throws<ArgumentException>(() => applications.ValidateResult(new([app with { State = (InstallationState)99 }])), "Undefined installation state");
+Throws<ArgumentException>(() => CapabilityNegotiation.ValidateAdvertisement(Enumerable.Range(0, 4097).Select(i => new OperationCapability(new("test." + i, 1), OperationKind.Query))), "Capability count limit");
+Throws<JsonException>(() => ContractJson.Serialize(new Dictionary<string, string> { ["$type"] = "Example" }, 1024), "Reject output type metadata");
+Throws<ArgumentException>(() => _ = new FieldSchema("bad.id", FieldKind.String), "Invalid field ID");
+Throws<ArgumentException>(() => _ = new FieldSchema("number", FieldKind.Number, maxLength: 3), "Inapplicable length");
+Parallel.For(0, 256, _ =>
+{
+    Check(catalog.TryGet(key, OperationKind.Command, out var item) && item == volume, "Concurrent lookup");
+    Check(ContractJson.ReadRequest(volume, ContractJson.WriteRequest(volume, new SetVolumeRequest(0.5))).Volume == 0.5, "Concurrent codec");
+});
 Console.WriteLine("Contracts checks passed.");
 
 static byte[] Fixture(string name) => Encoding.UTF8.GetBytes(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name)).Trim());

@@ -22,7 +22,9 @@ public sealed class OperationCatalog
         }
     }
 
-    public static OperationCatalog Known { get; } = new([KnownCommands.Common.Ping, KnownCommands.LavPulse.SetVolume, KnownQueries.Common.GetCapabilities]);
+    public static OperationCatalog Known { get; } = new([KnownCommands.Common.Ping, KnownCommands.LavPulse.SetVolume, KnownQueries.Common.GetCapabilities,
+        KnownQueries.Common.GetInformation, KnownQueries.Common.GetHealth,
+        KnownQueries.LavOSC.GetModules, KnownQueries.LavHub.GetApplications]);
 
     public bool TryGet(OperationKey key, OperationKind kind, out OperationDescriptor? descriptor)
     {

@@ -20,6 +20,12 @@ public static class ContractJson
     {
         CheckLimit(maxBytes);
         if (utf8.Length == 0 || utf8.Length > maxBytes) throw new JsonException("Invalid payload size.");
+        CheckJson(utf8);
+        return JsonSerializer.Deserialize<T>(utf8, Options) ?? throw new JsonException("Null payload.");
+    }
+
+    private static void CheckJson(ReadOnlySpan<byte> utf8)
+    {
         var reader = new Utf8JsonReader(utf8, new JsonReaderOptions { MaxDepth = 32 });
         var objects = new Stack<HashSet<string>>();
         while (reader.Read())
@@ -33,7 +39,6 @@ public static class ContractJson
                     throw new JsonException("Reserved or duplicate property.");
             }
         }
-        return JsonSerializer.Deserialize<T>(utf8, Options) ?? throw new JsonException("Null payload.");
     }
 
     public static byte[] Serialize<T>(T value, int maxBytes)
@@ -43,7 +48,9 @@ public static class ContractJson
         // Cap output during serialization rather than allocating an unbounded byte array.
         using var buffer = new LimitedBuffer(maxBytes);
         JsonSerializer.Serialize(buffer, value, Options);
-        return buffer.ToArray();
+        var result = buffer.ToArray();
+        CheckJson(result);
+        return result;
     }
 
     public static TRequest ReadRequest<TRequest, TResult>(OperationDescriptor<TRequest, TResult> descriptor, ReadOnlySpan<byte> utf8)
