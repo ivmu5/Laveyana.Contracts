@@ -6,4 +6,7 @@
     <ItemGroup>
         <ProjectReference Include="../../src/Laveyana.Contracts/Laveyana.Contracts.csproj" />
     </ItemGroup>
+    <ItemGroup>
+        <None Update="Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
 </Project>

@@ -4,7 +4,7 @@
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <Deterministic>true</Deterministic>
-        <Version>0.26.12.1</Version>
+        <Version>0.26.12.2</Version>
         <Authors>ivmu5</Authors>
         <Copyright>Copyright (c) 2026 ivmu5</Copyright>
         <RepositoryUrl>https://github.com/ivmu5/Laveyana.Contracts</RepositoryUrl>

@@ -21,6 +21,9 @@ jobs:
       - run: dotnet build Laveyana.Contracts.slnx -c Release --no-restore
       - run: dotnet run --project tests/Laveyana.Contracts.Checks -c Release --no-build
       - run: dotnet pack src/Laveyana.Contracts -c Release --no-build -o artifacts/packages
+      - name: Verify isolated NuGet consumer
+        shell: pwsh
+        run: ./scripts/Test-Package.ps1 -PackageDirectory artifacts/packages
       - uses: actions/upload-artifact@v4
         with:
           name: packages-${{ matrix.os }}

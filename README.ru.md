@@ -2,17 +2,41 @@
 
 [English](README.md) | Русский
 
-Типизированные контракты межпрограммных операций, независимые от транспорта.
+Типизированные контракты межпрограммных операций экосистемы Laveyana, независимые от транспорта. .NET 10, MIT, без сторонних пакетов.
 
 ## Состояние
 
-Начальная заготовка. Не готова к промышленному использованию. Не требует MAUI, сетевых сервисов или других пакетов Laveyana. Межбиблиотечные зависимости будут добавлены после согласования API. Сборка и выполнение проверок пока не подтверждены.
+Кандидат первой волны. Семь типизированных описаний, а не семь готовых IPC-обработчиков. Остальные операции вынесены в отдельный план. Библиотека не реализует транспорт, аутентификацию, авторизацию, реестр обработчиков или продуктовые интеграции.
 
-Версионированные ключи операций, виды операций и обобщённые дескрипторы запроса и ответа. Ping и SetVolume — примеры проектируемых контрактов, а не подтверждение реализации в приложениях.
+## Быстрый старт
 
-## Сборка и проверки
+```csharp
+using Laveyana.Contracts;
 
-Требуется SDK .NET 10. Проверки — консольный проект без сторонних пакетов; ненулевой код завершения означает ошибку. GitHub Actions собирает проект на Windows и Linux, запускает проверки и сохраняет NuGet-пакеты как артефакты. Публикация на NuGet.org не включена.
+var operation = KnownCommands.LavPulse.SetVolume;
+byte[] payload = ContractJson.WriteRequest(operation, new SetVolumeRequest(0.75));
+SetVolumeRequest request = ContractJson.ReadRequest(operation, payload);
+
+var catalog = OperationCatalog.Known;
+bool found = catalog.TryGet(operation.Key, operation.Kind, out var descriptor);
+bool validTarget = operation.AcceptsTarget("com.laveyana.lavpulse");
+```
+
+Пример проверяет DTO локально, но не изменяет громкость. Перед рекламированием SetVolume нужно согласовать, относится ли громкость к мастеру или деке.
+
+## Возможности
+
+- Версионированные ключи и типизированные Command/Query/Event/Stream.
+- Неизменяемый каталог и отдельные пользовательские контракты.
+- Метаданные для интерфейсов и типизированная валидация.
+- Ограниченная сериализация UTF-8 JSON и тестовые эталоны wire-формата.
+- Точное пересечение возможностей без автоматического выбора другой версии.
+
+Подробности: [API и wire-формат](docs/API/Contracts.md), [интеграционный HANDOFF](docs/integration/HANDOFF.md).
+
+## Сборка
+
+Требуется SDK .NET 10. CI Windows/Linux собирает проект, запускает консольные проверки без сторонних пакетов и формирует артефакты NuGet без публикации.
 
 ```sh
 dotnet restore Laveyana.Contracts.slnx
@@ -21,30 +45,6 @@ dotnet run --project tests/Laveyana.Contracts.Checks -c Release --no-build
 dotnet pack src/Laveyana.Contracts -c Release --no-build -o artifacts/packages
 ```
 
-## Пример API
-
-```csharp
-using Laveyana.Contracts;
-
-var command = KnownCommands.LavPulse.SetVolume;
-var request = new SetVolumeRequest(0.75);
-Console.WriteLine(command.Key);
-```
-
-## Структура
-
-```text
-src/Laveyana.Contracts/
-tests/Laveyana.Contracts.Checks/
-.github/workflows/verify.yml
-Directory.Build.props
-Laveyana.Contracts.slnx
-```
-
-## Дальнейшее развитие
-
-Согласовать постоянные идентификаторы, форматы сообщений, валидацию и совместимость. Добавить типизированные запросы, события и потоки, а также контракт согласования возможностей. Подключить идентификаторы Registry после согласованной публикации пакетов.
-
 ## Лицензия
 
-[MIT](LICENSE). Лицензия относится к этой библиотеке, а не к конечным приложениям.
+[MIT](LICENSE). Относится к библиотеке, а не конечным приложениям.
