@@ -22,7 +22,7 @@ public sealed class OperationCatalog
         }
     }
 
-    public static OperationCatalog Known { get; } = new([KnownCommands.Common.Ping, KnownCommands.LavPulse.SetVolume]);
+    public static OperationCatalog Known { get; } = new([KnownCommands.Common.Ping, KnownCommands.LavPulse.SetVolume, KnownQueries.Common.GetCapabilities]);
 
     public bool TryGet(OperationKey key, OperationKind kind, out OperationDescriptor? descriptor)
     {
@@ -66,14 +66,17 @@ public static class CapabilityNegotiation
         return Array.AsReadOnly(result.OrderBy(d => d.Key.Id, StringComparer.Ordinal).ThenBy(d => d.Key.Version).ToArray());
     }
 
+    public static void ValidateAdvertisement(IEnumerable<OperationCapability> source) => _ = Snapshot(source);
+
     private static HashSet<OperationCapability> Snapshot(IEnumerable<OperationCapability> source)
     {
         ArgumentNullException.ThrowIfNull(source);
         var set = new HashSet<OperationCapability>();
+        var keys = new HashSet<OperationKey>();
         int count = 0;
         foreach (var entry in source)
         {
-            if (++count > MaxOperations || entry is null || !entry.IsValid || !set.Add(entry))
+            if (++count > MaxOperations || entry is null || !entry.IsValid || !keys.Add(entry.Key) || !set.Add(entry))
                 throw new ArgumentException("Invalid, duplicate or excessive capabilities.");
         }
         return set;

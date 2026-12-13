@@ -1,11 +1,96 @@
+using System.Text;
+using System.Text.Json;
 using Laveyana.Contracts;
 
-var command = KnownCommands.LavPulse.SetVolume;
-Check(command.Key == new OperationKey("lavpulse.playback.volume.set", 1), "Stable key");
-Check(command.Key != new OperationKey(command.Key.Id, 2), "Version is part of identity");
-Check(command.Kind == OperationKind.Command, "Command kind");
-Check(!default(OperationKey).IsValid, "Default key invalid");
-try { _ = new CommandDescriptor<PingRequest, PingResult>(default, "Invalid"); throw new Exception("Default key accepted"); }
-catch (ArgumentException) { }
+var ping = KnownCommands.Common.Ping;
+var volume = KnownCommands.LavPulse.SetVolume;
+var capabilities = KnownQueries.Common.GetCapabilities;
+var key = new OperationKey("lavpulse.playback.volume.set", 1);
+Check(volume.Key == key, "Stable volume key");
+Check(ping.Key == new OperationKey("laveyana.common.ping", 1), "Stable ping key");
+Check(key != new OperationKey(key.Id, 2), "Version is identity");
+Check(volume.Kind == OperationKind.Command && (int)OperationKind.Stream == 4, "Stable kind");
+Check(!default(OperationKey).IsValid, "Default invalid");
+Throws<ArgumentException>(() => _ = new CommandDescriptor<PingRequest, PingResult>(default, "Invalid"), "Default descriptor");
+foreach (var id in new[] { "", "Upper", "a..b", ".a", "a.", "a/b", "é", new string('a', 161) })
+    Throws<ArgumentException>(() => _ = new OperationKey(id, 1), "Invalid ID");
+Throws<ArgumentException>(() => _ = new OperationKey("a", 0), "Invalid version");
+Check(new OperationKey(new string('a', 160), 1).IsValid, "Max ID");
+Check(JsonSerializer.Deserialize<OperationKey>(JsonSerializer.Serialize(key)) == key, "Key round-trip");
+Throws<JsonException>(() => JsonSerializer.Serialize(default(OperationKey)), "Default key serialization");
+Throws<JsonException>(() => JsonSerializer.Deserialize<OperationKey>("{}"), "Missing key fields");
+Throws<JsonException>(() => JsonSerializer.Deserialize<OperationKey>("""{"id":"a","version":0}"""), "Invalid key version");
+Throws<JsonException>(() => JsonSerializer.Deserialize<OperationKey>("""{"id":"a","id":"b","version":1}"""), "Duplicate key");
+
+Golden("ping-request.json", ContractJson.WriteRequest(ping, new PingRequest()));
+Golden("ping-result.json", ContractJson.WriteResult(ping, new PingResult()));
+Golden("volume-request.json", ContractJson.WriteRequest(volume, new SetVolumeRequest(0.75)));
+Golden("volume-result.json", ContractJson.WriteResult(volume, new SetVolumeResult(0.75)));
+Check(ContractJson.ReadRequest(volume, Fixture("volume-request.json")).Volume == 0.75, "Volume round-trip");
+Check(ContractJson.ReadResult(volume, Fixture("volume-result.json")).ActualVolume == 0.75, "Result round-trip");
+Check(ContractJson.ReadRequest(ping, Fixture("ping-request.json")) == new PingRequest(), "Ping round-trip");
+foreach (var number in new[] { 0d, 1d, 0.5 })
+    volume.ValidateRequest(new(number));
+foreach (var number in new[] { -0.01, 1.01, double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+{
+    Throws<ArgumentException>(() => volume.ValidateRequest(new(number)), "Invalid volume request");
+    Throws<ArgumentException>(() => volume.ValidateResult(new(number)), "Invalid volume result");
+}
+foreach (var json in new[] { "{}", "null", """{"volume":"0.5"}""", """{"volume":0,"volume":1}""",
+    """{"volume":0.5,"$type":"Example"}""", """{"Volume":0.5}""", """{"volume":NaN}""" })
+    Throws<JsonException>(() => ContractJson.ReadRequest(volume, Encoding.UTF8.GetBytes(json)), "Invalid JSON");
+Throws<ArgumentException>(() => ContractJson.ReadRequest(volume, """{"volume":1.1}"""u8), "Validation after JSON");
+Check(ContractJson.ReadRequest(volume, """{"volume":0.5,"optionalFuture":true}"""u8).Volume == 0.5, "Optional field compatibility");
+Throws<JsonException>(() => ContractJson.ReadRequest(volume, new byte[1025]), "Input limit");
+Throws<JsonException>(() => ContractJson.Serialize(new string('x', 100), 16), "Output limit");
+
+var catalog = OperationCatalog.Known;
+Check(catalog.TryGet(key, OperationKind.Command, out var descriptor) && ReferenceEquals(descriptor, volume), "Exact lookup");
+Check(!catalog.TryGet(key, OperationKind.Query, out _), "Wrong kind");
+Check(!catalog.TryGet(new(key.Id, 2), OperationKind.Command, out _), "No version fallback");
+Check(!catalog.TryGet(default, OperationKind.Command, out _), "Default lookup");
+Check(volume.AcceptsTarget("com.laveyana.lavpulse") && !volume.AcceptsTarget("com.laveyana.lavhub"), "Fixed target");
+Check(ping.AcceptsTarget("com.laveyana.lavhub") && !ping.AcceptsTarget(""), "Explicit common target");
+Throws<ArgumentException>(() => catalog.WithCustom([volume]), "Official collision");
+var query = new QueryDescriptor<PingRequest, PingResult>(new("custom.test.query", 1), new("Test"));
+var evt = new EventDescriptor<PingRequest, PingResult>(new("custom.test.event", 1), new("Test"));
+var stream = new StreamDescriptor<PingRequest, PingResult>(new("custom.test.stream", 1), new("Test"));
+var custom = new OperationDescriptor[] { query, evt, stream };
+var extended = catalog.WithCustom(custom);
+custom[0] = volume;
+Check(extended.Custom[0] == query && catalog.Custom.Count == 0, "Catalog snapshot");
+Throws<NotSupportedException>(() => ((IList<OperationDescriptor>)extended.Custom)[0] = volume, "Read-only catalog");
+var fields = new[] { new FieldSchema("x", FieldKind.Number, minimum: 0, maximum: 1) };
+var metadata = new OperationMetadata("Test", requestFields: fields);
+fields[0] = new("y", FieldKind.String);
+Check(metadata.RequestFields[0].Id == "x", "Field snapshot");
+Throws<ArgumentException>(() => _ = new OperationMetadata("Test", requestFields: [fields[0], fields[0]]), "Duplicate field");
+Throws<ArgumentException>(() => _ = new FieldSchema("x", FieldKind.Number, minimum: 1, maximum: 0), "Field range");
+evt.ValidateResult(new(0, 1, new()));
+Throws<ArgumentException>(() => evt.ValidateResult(new(-1, 1, new())), "Negative sequence");
+Throws<ArgumentException>(() => stream.ValidateResult(new(0, 2, new())), "Wrong item version");
+
+var cap = new OperationCapability(key, OperationKind.Command);
+var pingCap = new OperationCapability(ping.Key, ping.Kind);
+var advertisement = new GetCapabilitiesResult([cap]);
+Golden("capabilities-result.json", ContractJson.WriteResult(capabilities, advertisement));
+Check(ContractJson.ReadResult(capabilities, Fixture("capabilities-result.json")).Operations[0] == cap, "Capability round-trip");
+Check(CapabilityNegotiation.Intersect(catalog, "com.laveyana.lavpulse", [cap, pingCap], [cap]).Single() == volume, "Exact intersection");
+Check(CapabilityNegotiation.Intersect(catalog, "com.laveyana.lavhub", [cap], [cap]).Count == 0, "Wrong target");
+Check(CapabilityNegotiation.Intersect(catalog, "com.laveyana.lavpulse", [cap], [new(new(key.Id, 2), cap.Kind)]).Count == 0, "Unsupported version");
+Check(CapabilityNegotiation.Intersect(catalog, "com.laveyana.lavpulse", [cap], []).Count == 0, "No automatic capability");
+Throws<ArgumentException>(() => CapabilityNegotiation.ValidateAdvertisement([cap, cap]), "Duplicate capability");
+Throws<ArgumentException>(() => CapabilityNegotiation.ValidateAdvertisement([cap, new(key, OperationKind.Query)]), "Conflicting kind");
+Throws<ArgumentException>(() => CapabilityNegotiation.ValidateAdvertisement([new(key, (OperationKind)99)]), "Undefined kind");
+Throws<ArgumentException>(() => capabilities.ValidateResult(new(null!)), "Null advertisement");
+Check(PlannedOperations.All.Count == 28 && catalog.Official.Count == 3, "Roadmap separate");
 Console.WriteLine("Contracts checks passed.");
+
+static byte[] Fixture(string name) => Encoding.UTF8.GetBytes(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name)).Trim());
+static void Golden(string name, byte[] actual) => Check(actual.AsSpan().SequenceEqual(Fixture(name)), name);
 static void Check(bool value, string name) { if (!value) throw new Exception(name); }
+static void Throws<T>(Action action, string name) where T : Exception
+{
+    try { action(); } catch (T) { return; }
+    throw new Exception("Expected " + typeof(T).Name + ": " + name);
+}
